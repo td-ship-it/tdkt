@@ -167,6 +167,47 @@
     .login-pw-input:focus { outline: none; border-color: var(--primary-light); }
     .login-error { color: #C0392B; font-size: 12px; min-height: 16px; margin-top: 8px; }
     .login-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+    /* ==== Giao diện chuyên nghiệp: bảng, nút, thông báo, sửa tại dòng ==== */
+    th { position: sticky; top: 0; z-index: 1; color: var(--primary); font-weight: 600; white-space: nowrap; }
+    tbody tr:nth-child(even):not(.edit-row) td, table tr:nth-child(even):not(.edit-row) td { background: #FAFBFD; }
+    table tr:hover:not(.edit-row) td { background: #EEF4FB; }
+    #tt-cn-table, #tt-tt-table { overflow-x: auto; }
+    button.btn.btn-sm { padding: 4px 10px; font-size: 12px; }
+    button.btn.btn-danger { background: #C0392B; }
+    button.btn.btn-danger:hover { background: #962D22; }
+    button.btn.btn-ghost { background: #8A94A0; }
+    button.btn.btn-ghost:hover { background: #6B7580; }
+    td.actions { white-space: nowrap; }
+    tr.row-editing td { background: #FFF8E1 !important; }
+    tr.edit-row td { background: #FFFBEF; padding: 0; border-top: none; }
+    .edit-panel { padding: 14px 16px; border-left: 4px solid #FFC107; }
+    .edit-panel-title { font-weight: 600; color: var(--primary); font-size: 13px; margin-bottom: 10px; }
+    .edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; }
+    .edit-grid label { display: flex; flex-direction: column; font-size: 12px; color: #555; gap: 3px; }
+    .edit-grid label.wide { grid-column: span 2; }
+    .edit-grid input, .edit-grid select { width: 100%; }
+    .edit-actions { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
+    .edit-hint { font-size: 11.5px; color: #999; margin-left: 6px; }
+    td input, td select { width: 100%; min-width: 110px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary-light); box-shadow: 0 0 0 2px rgba(46,117,182,0.18); }
+
+    #toast-host { position: fixed; right: 18px; bottom: 18px; z-index: 120; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, 92vw); }
+    .toast {
+      background: #263445; color: #fff; padding: 11px 14px; border-radius: 8px; font-size: 13px; line-height: 1.45;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.25); display: flex; gap: 10px; align-items: flex-start;
+      animation: toast-in 0.18s ease-out; border-left: 4px solid #5B8A3A;
+    }
+    .toast.error { border-left-color: #E74C3C; background: #4A2420; }
+    .toast.info { border-left-color: #2E75B6; }
+    .toast .toast-x { margin-left: auto; background: none; border: none; color: #fff; opacity: 0.7; cursor: pointer; font-size: 14px; padding: 0 0 0 6px; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+    .skeleton-card { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .skeleton-line { height: 14px; border-radius: 4px; margin: 10px 0; background: linear-gradient(90deg, #ECEFF3 25%, #F6F8FA 50%, #ECEFF3 75%); background-size: 200% 100%; animation: sk 1.1s linear infinite; }
+    .skeleton-card .sk-label { position: absolute; left: -9999px; }
+    @keyframes sk { to { background-position: -200% 0; } }
+    .updating { opacity: 0.55; transition: opacity 0.15s; pointer-events: none; }
   </style>
 </head>
 <body>
@@ -191,6 +232,7 @@
   </div>
 </div>
 
+<div id="toast-host"></div>
 <div id="drawer-overlay" class="drawer-overlay" onclick="closeCaNhanDrawer()"></div>
 <div id="drawer-panel" class="drawer-panel">
   <div class="drawer-header">
@@ -265,7 +307,12 @@
           return function () {
             var args = Array.prototype.slice.call(arguments);
             callAppsScript_(ten, args)
-              .then(function (data) { if (_thanhCong) _thanhCong(data); })
+              .then(function (data) {
+                // Sau mọi thao tác GHI thành công: bỏ bộ nhớ đệm danh mục để lần đọc sau luôn là dữ liệu mới.
+                // (Sửa đơn vị/cá nhân đã được cập nhật tại chỗ trong bộ nhớ nên không cần bỏ.)
+                if (/^api(Add|Update|Delete|Import)(DonVi|CaNhan)/.test(ten) && !KHONG_XOA_CACHE_[ten]) xoaCache_();
+                if (_thanhCong) _thanhCong(data);
+              })
               .catch(function (err) { if (_thatBai) _thatBai(err); else console.error(err); });
           };
         }
@@ -273,6 +320,14 @@
       return proxy;
     }
   });
+
+  // ====== BỘ NHỚ ĐỆM PHÍA TRÌNH DUYỆT (tăng tốc: danh mục đơn vị/cá nhân dùng ở nhiều trang) ======
+  var DATA_CACHE = {};
+  var CACHE_TTL_MS = 10 * 60 * 1000;
+  var CACHEABLE_ = { apiGetDonViList: 1, apiGetCaNhanList: 1 };
+  var KHONG_XOA_CACHE_ = { apiUpdateDonVi: 1, apiUpdateCaNhan: 1 };
+  function xoaCache_() { DATA_CACHE = {}; }
+  function cachePatch_(fnName, mutate) { var c = DATA_CACHE[fnName]; if (c && c.data) mutate(c.data); }
 
   // ====== DỮ LIỆU KHỞI ĐỘNG (trước đây nhúng sẵn qua scriptlet GAS, nay lấy qua fetch()) ======
   var CURRENT_USER = { email: '', hoTen: '', donVi: '', vaiTro: null, maNV: '' };
@@ -308,6 +363,7 @@
     }
     renderNav();
     renderSidebarFooter();
+    if (adminUnlocked) prefetchDanhMuc_();
   }
 
   function renderSidebarFooter() {
@@ -396,6 +452,8 @@
     if (window.innerWidth <= 820) document.querySelector('.sidebar').classList.remove('open');
   }
 
+  var SKELETON_ = '<div class="skeleton-card"><span class="sk-label">Đang tải...</span><div class="skeleton-line" style="width:35%"></div>' +
+    '<div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line" style="width:80%"></div><div class="skeleton-line" style="width:60%"></div></div>';
   function goTo(pageId) {
     setActiveNav(pageId);
     closeSidebarOnMobile();
@@ -404,7 +462,7 @@
       content.innerHTML = '<div class="card"><p>Tài khoản của bạn chưa được cấp quyền xem trang nào. Liên hệ Phòng TCCB để được hỗ trợ.</p></div>';
       return;
     }
-    content.innerHTML = '<div class="card"><p>Đang tải...</p></div>';
+    content.innerHTML = SKELETON_;
     if (pageId === 'timkiem') renderTimKiem();
     else if (pageId === 'dashboard') renderDashboard();
     else if (pageId === 'donvi') renderDonVi();
@@ -415,7 +473,7 @@
     else if (pageId === 'tonghop') renderTongHop();
   }
 
-  function esc(s) { return (s === null || s === undefined) ? '' : String(s).replace(/</g, '&lt;'); }
+  function esc(s) { return (s === null || s === undefined) ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   // Hiển thị "yyyy-MM-dd" (từ backend) thành "dd/mm/yyyy" dễ đọc; giữ nguyên nếu không đúng định dạng.
   function formatDateVN(isoDate) {
     if (!isoDate) return '';
@@ -594,13 +652,17 @@
 
   // ====== TRANG: DANH MỤC ĐƠN VỊ ======
   var dvEditingId = null;
+  var DV_LOAI = ['Bộ môn', 'Phòng chức năng', 'Tập thể lớn'];
+  function phimTat_(luu, huy) { // Enter = Lưu, Esc = Hủy khi đang gõ trong ô sửa
+    return ' onkeydown="if(event.key===\'Enter\'){' + luu + '}else if(event.key===\'Escape\'){' + huy + '}"';
+  }
   function renderDonVi() {
-    google.script.run.withSuccessHandler(function (list) {
-      var html = '<div class="card"><h2>Danh mục đơn vị</h2>';
+    ggsGet('apiGetDonViList', null).then(function (list) {
+      var html = '<div class="card"><h2>Danh mục đơn vị <span class="badge">' + list.length + '</span></h2>';
       if (canEdit) {
         html += '<form class="inline" onsubmit="return addDonVi(event)">' +
           '<label>Tên đơn vị<input id="dv-ten" required></label>' +
-          '<label>Loại hình<select id="dv-loai"><option>Bộ môn</option><option>Phòng chức năng</option><option>Tập thể lớn</option></select></label>' +
+          '<label>Loại hình<select id="dv-loai">' + DV_LOAI.map(function (o) { return '<option>' + o + '</option>'; }).join('') + '</select></label>' +
           '<label>Ghi chú<input id="dv-ghichu"></label>' +
           '<button class="btn" type="submit">+ Thêm đơn vị</button></form>';
         html += '<div class="inline" style="margin-bottom:12px">' +
@@ -608,46 +670,59 @@
           '<label>Nhập dữ liệu từ file CSV<input type="file" accept=".csv" id="dv-import-file" onchange="importFile(\'dv-import-file\',\'apiImportDonViCsv\', renderDonVi)"></label>' +
           '</div>';
       }
-      html += '<div id="dv-msg"></div><table><tr><th>Mã</th><th>Tên đơn vị</th><th>Loại hình</th><th>Ghi chú</th>' +
+      html += '<table><tr><th>Mã</th><th>Tên đơn vị</th><th>Loại hình</th><th>Ghi chú</th>' +
         (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
       list.forEach(function (d) {
         if (canEdit && dvEditingId === d.MaDonVi) {
-          html += '<tr>' +
+          var pt = phimTat_("saveEditDonVi('" + d.MaDonVi + "')", 'huyEditDonVi()');
+          html += '<tr class="row-editing">' +
             '<td>' + esc(d.MaDonVi) + '</td>' +
-            '<td><input id="dv-edit-ten" value="' + esc(d.TenDonVi) + '"></td>' +
-            '<td><select id="dv-edit-loai">' + ['Bộ môn', 'Phòng chức năng', 'Tập thể lớn'].map(function (o) {
+            '<td><input id="dv-edit-ten" value="' + esc(d.TenDonVi) + '"' + pt + '></td>' +
+            '<td><select id="dv-edit-loai">' + DV_LOAI.map(function (o) {
               return '<option' + (o === d.LoaiHinh ? ' selected' : '') + '>' + o + '</option>';
             }).join('') + '</select></td>' +
-            '<td><input id="dv-edit-ghichu" value="' + esc(d.GhiChu) + '"></td>' +
-            '<td><button class="btn" onclick="saveEditDonVi(\'' + d.MaDonVi + '\')">Lưu</button> ' +
-            '<button class="btn" style="background:#999" onclick="dvEditingId=null;renderDonVi()">Hủy</button></td></tr>';
+            '<td><input id="dv-edit-ghichu" value="' + esc(d.GhiChu) + '"' + pt + '></td>' +
+            '<td class="actions"><button class="btn btn-sm btn-local" onclick="saveEditDonVi(\'' + d.MaDonVi + '\')">💾 Lưu</button> ' +
+            '<button class="btn btn-sm btn-ghost btn-local" onclick="huyEditDonVi()">Hủy</button></td></tr>';
         } else {
           html += '<tr><td>' + esc(d.MaDonVi) + '</td><td>' + esc(d.TenDonVi) + '</td><td>' + esc(d.LoaiHinh) + '</td><td>' + esc(d.GhiChu) + '</td>';
           if (canEdit) {
-            html += '<td><button class="btn" onclick="dvEditingId=\'' + d.MaDonVi + '\';renderDonVi()">Sửa</button> ' +
-              '<button class="btn" style="background:#C0392B" onclick="deleteDonVi(\'' + d.MaDonVi + '\',\'' + esc(d.TenDonVi).replace(/'/g, "\\'") + '\')">Xóa</button></td>';
+            html += '<td class="actions"><button class="btn btn-sm btn-local" onclick="batDauEditDonVi(\'' + d.MaDonVi + '\')">✏️ Sửa</button> ' +
+              '<button class="btn btn-sm btn-danger" onclick="deleteDonVi(\'' + d.MaDonVi + '\',\'' + esc(d.TenDonVi).replace(/'/g, "\\'") + '\')">Xóa</button></td>';
           }
           html += '</tr>';
         }
       });
       html += '</table></div>';
       document.getElementById('app-content').innerHTML = html;
-    }).withFailureHandler(showError).apiGetDonViList();
+      var f = document.getElementById('dv-edit-ten'); if (f) { f.focus(); f.select(); }
+    }).catch(showError);
   }
+  function batDauEditDonVi(ma) { dvEditingId = ma; renderDonVi(); }
+  function huyEditDonVi() { dvEditingId = null; renderDonVi(); }
   function addDonVi(e) {
     e.preventDefault();
-    var data = { tenDonVi: val_('dv-ten'), loaiHinh: val_('dv-loai'), ghiChu: val_('dv-ghichu') };
-    google.script.run.withSuccessHandler(function () { renderDonVi(); }).withFailureHandler(showError).apiAddDonVi(data);
+    var data = { tenDonVi: val_('dv-ten').trim(), loaiHinh: val_('dv-loai'), ghiChu: val_('dv-ghichu') };
+    google.script.run.withSuccessHandler(function () { toast('Đã thêm đơn vị "' + data.tenDonVi + '".'); renderDonVi(); })
+      .withFailureHandler(function (err) { showError(err); renderDonVi(); }).apiAddDonVi(data);
     return false;
   }
+  // SỬA NGAY TẠI DÒNG + CẬP NHẬT TỨC THÌ: dòng hiển thị giá trị mới ngay (không chờ máy chủ);
+  // máy chủ lưu ở nền, nếu lỗi sẽ báo và nạp lại dữ liệu thật.
   function saveEditDonVi(maDonVi) {
-    var patch = { tenDonVi: val_('dv-edit-ten'), loaiHinh: val_('dv-edit-loai'), ghiChu: val_('dv-edit-ghichu') };
-    google.script.run.withSuccessHandler(function () { dvEditingId = null; renderDonVi(); })
-      .withFailureHandler(showError).apiUpdateDonVi(maDonVi, patch);
+    var patch = { tenDonVi: val_('dv-edit-ten').trim(), loaiHinh: val_('dv-edit-loai'), ghiChu: val_('dv-edit-ghichu') };
+    if (!patch.tenDonVi) { toast('Tên đơn vị không được để trống.', 'error'); return; }
+    cachePatch_('apiGetDonViList', function (list) {
+      list.forEach(function (d) { if (d.MaDonVi === maDonVi) { d.TenDonVi = patch.tenDonVi; d.LoaiHinh = patch.loaiHinh; d.GhiChu = patch.ghiChu; } });
+    });
+    dvEditingId = null; renderDonVi();
+    google.script.run.withSuccessHandler(function () { toast('Đã lưu thay đổi đơn vị.'); })
+      .withFailureHandler(function (err) { xoaCache_(); showError(err); renderDonVi(); }).apiUpdateDonVi(maDonVi, patch);
   }
   function deleteDonVi(maDonVi, ten) {
     if (!confirm('Xóa đơn vị "' + ten + '"? Thao tác này không thể hoàn tác.')) return;
-    google.script.run.withSuccessHandler(function () { renderDonVi(); }).withFailureHandler(showError).apiDeleteDonVi(maDonVi);
+    google.script.run.withSuccessHandler(function () { toast('Đã xóa đơn vị.'); renderDonVi(); })
+      .withFailureHandler(function (err) { showError(err); renderDonVi(); }).apiDeleteDonVi(maDonVi);
   }
 
   // ====== TRANG: DANH SÁCH CÁ NHÂN ======
@@ -656,7 +731,7 @@
     Promise.all([ggsGet('apiGetCaNhanList', null), ggsGet('apiGetDonViList', null)]).then(function (r) {
       var list = r[0], donViList = r[1];
       var options = donViList.map(function (d) { return '<option>' + esc(d.TenDonVi) + '</option>'; }).join('');
-      var html = '<div class="card"><h2>Danh sách cá nhân</h2>';
+      var html = '<div class="card"><h2>Danh sách cá nhân <span class="badge">' + list.length + '</span></h2>';
       if (canEdit) {
         html += '<form class="inline" onsubmit="return addCaNhan(event)">' +
           '<label>Họ và tên<input id="cn-hoten" required></label>' +
@@ -668,46 +743,60 @@
           '<label>Nhập dữ liệu từ file CSV<input type="file" accept=".csv" id="cn-import-file" onchange="importFile(\'cn-import-file\',\'apiImportCaNhanCsv\', renderCaNhan)"></label>' +
           '</div>';
       }
-      html += '<div id="cn-msg"></div><table><tr><th>Mã NV</th><th>Họ tên</th><th>Đơn vị</th><th>Chức vụ</th>' +
+      html += '<table><tr><th>Mã NV</th><th>Họ tên</th><th>Đơn vị</th><th>Chức vụ</th>' +
         (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
       list.forEach(function (c) {
         if (canEdit && cnEditingId === c.MaNV) {
-          html += '<tr>' +
+          var pt = phimTat_("saveEditCaNhan('" + c.MaNV + "')", 'huyEditCaNhan()');
+          var opts = donViList.map(function (d) {
+            return '<option' + (d.TenDonVi === c.DonVi ? ' selected' : '') + '>' + esc(d.TenDonVi) + '</option>';
+          }).join('');
+          // Đơn vị cũ không còn trong danh mục (đã đổi tên/xóa) -> vẫn giữ để không vô tình đổi đơn vị khi lưu
+          if (c.DonVi && !donViList.some(function (d) { return d.TenDonVi === c.DonVi; })) opts = '<option selected>' + esc(c.DonVi) + '</option>' + opts;
+          html += '<tr class="row-editing">' +
             '<td>' + esc(c.MaNV) + '</td>' +
-            '<td><input id="cn-edit-hoten" value="' + esc(c.HoTen) + '"></td>' +
-            '<td><select id="cn-edit-donvi">' + donViList.map(function (d) {
-              return '<option' + (d.TenDonVi === c.DonVi ? ' selected' : '') + '>' + esc(d.TenDonVi) + '</option>';
-            }).join('') + '</select></td>' +
-            '<td><input id="cn-edit-chucvu" value="' + esc(c.ChucVu) + '"></td>' +
-            '<td><button class="btn" onclick="saveEditCaNhan(\'' + c.MaNV + '\')">Lưu</button> ' +
-            '<button class="btn" style="background:#999" onclick="cnEditingId=null;renderCaNhan()">Hủy</button></td></tr>';
+            '<td><input id="cn-edit-hoten" value="' + esc(c.HoTen) + '"' + pt + '></td>' +
+            '<td><select id="cn-edit-donvi">' + opts + '</select></td>' +
+            '<td><input id="cn-edit-chucvu" value="' + esc(c.ChucVu) + '"' + pt + '></td>' +
+            '<td class="actions"><button class="btn btn-sm btn-local" onclick="saveEditCaNhan(\'' + c.MaNV + '\')">💾 Lưu</button> ' +
+            '<button class="btn btn-sm btn-ghost btn-local" onclick="huyEditCaNhan()">Hủy</button></td></tr>';
         } else {
           html += '<tr><td>' + esc(c.MaNV) + '</td><td>' + esc(c.HoTen) + '</td><td>' + esc(c.DonVi) + '</td><td>' + esc(c.ChucVu) + '</td>';
           if (canEdit) {
-            html += '<td><button class="btn" onclick="cnEditingId=\'' + c.MaNV + '\';renderCaNhan()">Sửa</button> ' +
-              '<button class="btn" style="background:#C0392B" onclick="deleteCaNhan(\'' + c.MaNV + '\',\'' + esc(c.HoTen).replace(/'/g, "\\'") + '\')">Xóa</button></td>';
+            html += '<td class="actions"><button class="btn btn-sm btn-local" onclick="batDauEditCaNhan(\'' + c.MaNV + '\')">✏️ Sửa</button> ' +
+              '<button class="btn btn-sm btn-danger" onclick="deleteCaNhan(\'' + c.MaNV + '\',\'' + esc(c.HoTen).replace(/'/g, "\\'") + '\')">Xóa</button></td>';
           }
           html += '</tr>';
         }
       });
       html += '</table></div>';
       document.getElementById('app-content').innerHTML = html;
+      var f = document.getElementById('cn-edit-hoten'); if (f) { f.focus(); f.select(); }
     }).catch(showError);
   }
+  function batDauEditCaNhan(ma) { cnEditingId = ma; renderCaNhan(); }
+  function huyEditCaNhan() { cnEditingId = null; renderCaNhan(); }
   function addCaNhan(e) {
     e.preventDefault();
-    var data = { hoTen: val_('cn-hoten'), donVi: val_('cn-donvi'), chucVu: val_('cn-chucvu') };
-    google.script.run.withSuccessHandler(function () { renderCaNhan(); }).withFailureHandler(showError).apiAddCaNhan(data);
+    var data = { hoTen: val_('cn-hoten').trim(), donVi: val_('cn-donvi'), chucVu: val_('cn-chucvu') };
+    google.script.run.withSuccessHandler(function () { toast('Đã thêm "' + data.hoTen + '".'); renderCaNhan(); })
+      .withFailureHandler(function (err) { showError(err); renderCaNhan(); }).apiAddCaNhan(data);
     return false;
   }
   function saveEditCaNhan(maNV) {
-    var patch = { hoTen: val_('cn-edit-hoten'), donVi: val_('cn-edit-donvi'), chucVu: val_('cn-edit-chucvu') };
-    google.script.run.withSuccessHandler(function () { cnEditingId = null; renderCaNhan(); })
-      .withFailureHandler(showError).apiUpdateCaNhan(maNV, patch);
+    var patch = { hoTen: val_('cn-edit-hoten').trim(), donVi: val_('cn-edit-donvi'), chucVu: val_('cn-edit-chucvu') };
+    if (!patch.hoTen) { toast('Họ tên không được để trống.', 'error'); return; }
+    cachePatch_('apiGetCaNhanList', function (list) {
+      list.forEach(function (c) { if (c.MaNV === maNV) { c.HoTen = patch.hoTen; c.DonVi = patch.donVi; c.ChucVu = patch.chucVu; } });
+    });
+    cnEditingId = null; renderCaNhan();
+    google.script.run.withSuccessHandler(function () { toast('Đã lưu thay đổi cá nhân.'); })
+      .withFailureHandler(function (err) { xoaCache_(); showError(err); renderCaNhan(); }).apiUpdateCaNhan(maNV, patch);
   }
   function deleteCaNhan(maNV, hoTen) {
     if (!confirm('Xóa cá nhân "' + hoTen + '"? Thao tác này không thể hoàn tác.')) return;
-    google.script.run.withSuccessHandler(function () { renderCaNhan(); }).withFailureHandler(showError).apiDeleteCaNhan(maNV);
+    google.script.run.withSuccessHandler(function () { toast('Đã xóa cá nhân.'); renderCaNhan(); })
+      .withFailureHandler(function (err) { showError(err); renderCaNhan(); }).apiDeleteCaNhan(maNV);
   }
 
   // ====== TIỆN ÍCH XUẤT / NHẬP CSV (dùng chung) ======
@@ -734,7 +823,7 @@
       google.script.run.withSuccessHandler(function (result) {
         var msg = 'Đã nhập ' + result.soThem + ' dòng.';
         if (result.loi && result.loi.length) msg += ' Có ' + result.loi.length + ' lỗi: ' + result.loi.join(' | ');
-        alert(msg);
+        toast(msg, (result.loi && result.loi.length) ? 'error' : 'success', 8000);
         input.value = '';
         onDoneRerender();
       }).withFailureHandler(function (err) { input.value = ''; showError(err); })[apiFnName](text);
@@ -787,7 +876,6 @@
           '<label>Nơi ban hành<select id="tt-noibanhanh">' + nbhOpts + '</select></label>' +
           '<label style="min-width:220px">Link minh chứng<input id="tt-linkminhchung" placeholder="Link Google Drive file scan QĐ..."></label>' +
           '<button class="btn" type="submit" id="ttcn-submit-btn">+ Thêm</button>' +
-          '<button class="btn btn-local" type="button" id="ttcn-cancel-btn" style="background:#999;display:none" onclick="huyEditThanhTichCN()">Hủy sửa</button>' +
           '</form>';
       }
       html += '<label>Xem thành tích của: <select id="tt-filter" onchange="loadThanhTichCN()"></select></label> ' +
@@ -825,30 +913,74 @@
     var maNV = val_('tt-filter');
     var box = document.getElementById('tt-cn-table');
     if (!maNV) { box.innerHTML = '<p style="color:#888;font-size:13px">Chưa có cá nhân nào để xem.</p>'; return; }
-    box.innerHTML = '<p style="color:#888;font-size:13px">Đang tải...</p>';
+    ttcnEditingId = null;
+    if (box.innerHTML.indexOf('<table') !== -1) box.classList.add('updating'); // giữ bảng cũ mờ đi thay vì nhấp nháy
+    else box.innerHTML = SKELETON_;
     google.script.run.withSuccessHandler(function (list) {
+      if (val_('tt-filter') !== maNV) return; // người dùng đã chuyển sang người khác -> bỏ kết quả cũ
+      box.classList.remove('updating');
       ttcnCurrentList = list || [];
-      var html;
-      if (!list || list.length === 0) {
-        html = '<p style="color:#888;font-size:13px">Người này chưa có dữ liệu thành tích năm nào. ' +
-          'Dùng form phía trên để thêm thành tích đầu tiên.</p>';
-      } else {
-        html = '<table><tr><th>Năm</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức</th><th>Sáng kiến/Đề tài</th>' +
-          '<th>Phạm vi</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Nơi ban hành</th><th>Minh chứng</th>' + (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
-        list.forEach(function (t) {
-          html += '<tr><td>' + formatNamHoc(t.Nam) + '</td><td>' + formatMucHoanThanh(t.MucHoanThanh) + '</td><td>' + formatDanhHieu(t.DanhHieuDat) +
-            '</td><td>' + esc(t.TenSangKien) + '</td><td>' + esc(t.PhamVi) + '</td><td>' + esc(t.SoQD) +
-            '</td><td>' + formatDateVN(t.NgayQD) + '</td><td>' + esc(t.NoiBanHanh) + '</td><td>' + formatLinkMinhChung(t.LinkMinhChung) + '</td>';
-          if (canEdit) {
-            html += '<td><button class="btn" onclick="suaThanhTichCN(\'' + t.ID + '\')">Sửa</button> ' +
-              '<button class="btn" style="background:#C0392B" onclick="xoaThanhTichCN(\'' + t.ID + '\',\'' + esc(t.Nam) + '\')">Xóa</button></td>';
-          }
-          html += '</tr>';
-        });
-        html += '</table>';
-      }
-      box.innerHTML = html;
-    }).withFailureHandler(function (err) { box.innerHTML = ''; showError(err); }).apiGetThanhTichCaNhan(maNV);
+      renderBangTtcn();
+    }).withFailureHandler(function (err) { box.classList.remove('updating'); box.innerHTML = ''; showError(err); }).apiGetThanhTichCaNhan(maNV);
+  }
+
+  // Vẽ bảng từ dữ liệu đang có trong bộ nhớ (không gọi máy chủ) -> bấm Sửa/Hủy là hiện ngay.
+  function renderBangTtcn() {
+    var box = document.getElementById('tt-cn-table');
+    var list = ttcnCurrentList;
+    var html;
+    if (!list || list.length === 0) {
+      html = '<p style="color:#888;font-size:13px">Người này chưa có dữ liệu thành tích năm nào. ' +
+        (canEdit ? 'Dùng form phía trên để thêm thành tích đầu tiên.' : '') + '</p>';
+    } else {
+      var sorted = list.slice().sort(function (a, b) { return extractYear(b.Nam) - extractYear(a.Nam); });
+      html = '<table><tr><th>Năm</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức</th><th>Sáng kiến/Đề tài</th>' +
+        '<th>Phạm vi</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Nơi ban hành</th><th>Minh chứng</th>' + (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
+      sorted.forEach(function (t) {
+        var dangSua = canEdit && ttcnEditingId === t.ID;
+        html += '<tr' + (dangSua ? ' class="row-editing"' : '') + '><td>' + formatNamHoc(t.Nam) + '</td><td>' + formatMucHoanThanh(t.MucHoanThanh) + '</td><td>' + formatDanhHieu(t.DanhHieuDat) +
+          '</td><td>' + esc(t.TenSangKien) + '</td><td>' + esc(t.PhamVi) + '</td><td>' + esc(t.SoQD) +
+          '</td><td>' + formatDateVN(t.NgayQD) + '</td><td>' + esc(t.NoiBanHanh) + '</td><td>' + formatLinkMinhChung(t.LinkMinhChung) + '</td>';
+        if (canEdit) {
+          html += '<td class="actions"><button class="btn btn-sm btn-local" onclick="suaThanhTichCN(\'' + esc(t.ID) + '\')">✏️ Sửa</button> ' +
+            '<button class="btn btn-sm btn-danger" onclick="xoaThanhTichCN(\'' + esc(t.ID) + '\',\'' + esc(t.Nam) + '\')">Xóa</button></td>';
+        }
+        html += '</tr>';
+        if (dangSua) html += panelSuaTtcn_(t);
+      });
+      html += '</table>';
+    }
+    box.innerHTML = html;
+    if (ttcnEditingId) { setValuesTtcn_(); var f = document.getElementById('ie-nam'); if (f) f.focus(); }
+  }
+
+  // Khung sửa mở NGAY DƯỚI dòng đang sửa (không phải cuộn lên đầu trang)
+  function panelSuaTtcn_(t) {
+    var pt = ' onkeydown="if(event.key===\'Enter\'){luuSuaThanhTichCN()}else if(event.key===\'Escape\'){huySuaThanhTichCN()}"';
+    return '<tr class="edit-row"><td colspan="10"><div class="edit-panel">' +
+      '<div class="edit-panel-title">✏️ Đang sửa dòng năm học ' + formatNamHoc(t.Nam) + '</div><div class="edit-grid">' +
+      '<label>Năm học<input id="ie-nam" placeholder="2024-2025"' + pt + '></label>' +
+      '<label>Mức hoàn thành<select id="ie-muc">' + COMPLETION_LEVELS.map(function (l) { return '<option>' + esc(l) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="wide">Danh hiệu/hình thức đạt<select id="ie-danhhieu">' + buildDanhHieuOptGroups(DANHHIEU_CN_GROUPS) + '</select></label>' +
+      '<label class="wide">Tên sáng kiến/đề tài<input id="ie-sangkien"' + pt + '></label>' +
+      '<label>Phạm vi ảnh hưởng<select id="ie-phamvi">' + PHAM_VI.map(function (l) { return '<option>' + esc(l) + '</option>'; }).join('') + '</select></label>' +
+      '<label>Số Quyết định<input id="ie-soqd"' + pt + '></label>' +
+      '<label>Ngày quyết định<input type="date" id="ie-ngayqd"></label>' +
+      '<label>Nơi ban hành<select id="ie-noibanhanh">' + buildNoiBanHanhOpts() + '</select></label>' +
+      '<label class="wide">Link minh chứng<input id="ie-link"' + pt + '></label>' +
+      '</div><div class="edit-actions">' +
+      '<button class="btn btn-local" onclick="luuSuaThanhTichCN()">💾 Lưu thay đổi</button>' +
+      '<button class="btn btn-ghost btn-local" onclick="huySuaThanhTichCN()">Hủy</button>' +
+      '<span class="edit-hint">Enter = Lưu · Esc = Hủy</span></div></div></td></tr>';
+  }
+  function setValuesTtcn_() {
+    var t = ttcnCurrentList.filter(function (x) { return x.ID === ttcnEditingId; })[0];
+    if (!t) return;
+    function set(id, v) { var el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; }
+    set('ie-nam', formatNamHoc(t.Nam)); set('ie-muc', t.MucHoanThanh); set('ie-danhhieu', t.DanhHieuDat);
+    set('ie-sangkien', t.TenSangKien); set('ie-phamvi', t.PhamVi); set('ie-soqd', t.SoQD);
+    set('ie-ngayqd', t.NgayQD ? String(t.NgayQD).substring(0, 10) : '');
+    set('ie-noibanhanh', t.NoiBanHanh); set('ie-link', t.LinkMinhChung);
   }
 
   function submitThanhTichCN(e) {
@@ -859,47 +991,55 @@
       phamVi: val_('tt-phamvi'), soQD: val_('tt-soqd'),
       ngayQD: val_('tt-ngayqd'), noiBanHanh: val_('tt-noibanhanh'), linkMinhChung: val_('tt-linkminhchung')
     };
-    if (ttcnEditingId) {
-      google.script.run.withSuccessHandler(function () { huyEditThanhTichCN(); loadThanhTichCN(); })
-        .withFailureHandler(showError).apiUpdateThanhTichCaNhan(ttcnEditingId, data);
-    } else {
-      google.script.run.withSuccessHandler(function () { document.getElementById('ttcn-form').reset(); loadThanhTichCN(); })
-        .withFailureHandler(showError).apiAddThanhTichCaNhan(data);
-    }
+    google.script.run.withSuccessHandler(function (id) {
+      document.getElementById('ttcn-form').reset();
+      toast('Đã thêm thành tích năm ' + formatNamHoc(extractYear(data.nam)) + '.');
+      if (val_('tt-filter') === data.maNV) {
+        // Cùng người đang xem -> thêm thẳng dòng mới vào bảng, không cần tải lại từ máy chủ
+        ttcnCurrentList.push({
+          ID: id, MaNV: data.maNV, Nam: extractYear(data.nam), MucHoanThanh: data.mucHoanThanh, DanhHieuDat: data.danhHieuDat,
+          TenSangKien: data.tenSangKien, PhamVi: data.phamVi, SoQD: data.soQD, NgayQD: data.ngayQD,
+          NoiBanHanh: data.noiBanHanh, LinkMinhChung: data.linkMinhChung
+        });
+        renderBangTtcn();
+      } else {
+        // Thêm cho người khác -> chuyển sang xem đúng người đó để thấy kết quả ngay
+        var sel = document.getElementById('tt-filter');
+        if (sel) { sel.value = data.maNV; }
+        loadThanhTichCN();
+      }
+    }).withFailureHandler(showError).apiAddThanhTichCaNhan(data);
     return false;
   }
 
-  function suaThanhTichCN(id) {
+  function suaThanhTichCN(id) { ttcnEditingId = id; renderBangTtcn(); }
+  function huySuaThanhTichCN() { ttcnEditingId = null; renderBangTtcn(); }
+
+  // Lưu: bảng hiện giá trị mới NGAY, máy chủ lưu ở nền; lỗi thì báo và nạp lại dữ liệu thật.
+  function luuSuaThanhTichCN() {
+    var id = ttcnEditingId;
     var t = ttcnCurrentList.filter(function (x) { return x.ID === id; })[0];
     if (!t) return;
-    ttcnEditingId = id;
-    document.getElementById('tt-nam').value = t.Nam;
-    document.getElementById('tt-muc').value = t.MucHoanThanh;
-    document.getElementById('tt-danhhieu').value = t.DanhHieuDat;
-    document.getElementById('tt-sangkien').value = t.TenSangKien || '';
-    document.getElementById('tt-phamvi').value = t.PhamVi || '';
-    document.getElementById('tt-soqd').value = t.SoQD || '';
-    document.getElementById('tt-ngayqd').value = t.NgayQD ? String(t.NgayQD).substring(0, 10) : '';
-    document.getElementById('tt-noibanhanh').value = t.NoiBanHanh || '';
-    document.getElementById('tt-linkminhchung').value = t.LinkMinhChung || '';
-    document.getElementById('ttcn-submit-btn').textContent = '💾 Lưu thay đổi';
-    document.getElementById('ttcn-cancel-btn').style.display = 'inline-block';
-    document.getElementById('ttcn-form').scrollIntoView({ behavior: 'smooth' });
-  }
-
-  function huyEditThanhTichCN() {
-    ttcnEditingId = null;
-    var form = document.getElementById('ttcn-form');
-    if (form) form.reset();
-    var btn = document.getElementById('ttcn-submit-btn');
-    if (btn) btn.textContent = '+ Thêm';
-    var cancelBtn = document.getElementById('ttcn-cancel-btn');
-    if (cancelBtn) cancelBtn.style.display = 'none';
+    var data = {
+      maNV: t.MaNV, nam: val_('ie-nam'), mucHoanThanh: val_('ie-muc'), danhHieuDat: val_('ie-danhhieu'),
+      tenSangKien: val_('ie-sangkien'), phamVi: val_('ie-phamvi'), soQD: val_('ie-soqd'),
+      ngayQD: val_('ie-ngayqd'), noiBanHanh: val_('ie-noibanhanh'), linkMinhChung: val_('ie-link'), ghiChu: t.GhiChu || ''
+    };
+    var nam = extractYear(data.nam);
+    if (!nam) { toast('Năm học không hợp lệ. Nhập dạng "2024" hoặc "2024-2025".', 'error'); return; }
+    t.Nam = nam; t.MucHoanThanh = data.mucHoanThanh; t.DanhHieuDat = data.danhHieuDat; t.TenSangKien = data.tenSangKien;
+    t.PhamVi = data.phamVi; t.SoQD = data.soQD; t.NgayQD = data.ngayQD; t.NoiBanHanh = data.noiBanHanh; t.LinkMinhChung = data.linkMinhChung;
+    ttcnEditingId = null; renderBangTtcn();
+    google.script.run.withSuccessHandler(function () { toast('Đã lưu thay đổi.'); })
+      .withFailureHandler(function (err) { showError(err); loadThanhTichCN(); }).apiUpdateThanhTichCaNhan(id, data);
   }
 
   function xoaThanhTichCN(id, nam) {
-    if (!confirm('Xóa dòng thành tích năm ' + nam + '? Thao tác này không thể hoàn tác.')) return;
-    google.script.run.withSuccessHandler(function () { loadThanhTichCN(); }).withFailureHandler(showError).apiDeleteThanhTichCaNhan(id);
+    if (!confirm('Xóa dòng thành tích năm ' + formatNamHoc(nam) + '? Thao tác này không thể hoàn tác.')) return;
+    google.script.run.withSuccessHandler(function () {
+      ttcnCurrentList = ttcnCurrentList.filter(function (x) { return x.ID !== id; });
+      renderBangTtcn(); toast('Đã xóa dòng thành tích.');
+    }).withFailureHandler(function (err) { showError(err); loadThanhTichCN(); }).apiDeleteThanhTichCaNhan(id);
   }
 
   // ====== TRANG: THÀNH TÍCH TẬP THỂ ======
@@ -1088,7 +1228,6 @@
           '<label>Nơi ban hành<select id="tt2-noibanhanh">' + nbhOpts + '</select></label>' +
           '<label style="min-width:220px">Link minh chứng<input id="tt2-linkminhchung" placeholder="Link Google Drive file scan QĐ..."></label>' +
           '<button class="btn" type="submit" id="tttt-submit-btn">+ Thêm</button>' +
-          '<button class="btn btn-local" type="button" id="tttt-cancel-btn" style="background:#999;display:none" onclick="huyEditThanhTichTT()">Hủy sửa</button>' +
           '</form>';
       }
       html += '<label>Xem tiến độ của: <select id="tt2-filter" onchange="loadTienDoTT()">' + options + '</select></label>';
@@ -1097,39 +1236,84 @@
       loadTienDoTT();
     }).catch(showError);
   }
-  var tttCurrentList = []; // cache chi tiết đang xem (để tra cứu khi Sửa)
+  var tttCurrentList = []; // chi tiết đang xem
+  var tttData = null;      // toàn bộ kết quả tiến độ của đơn vị đang xem
   function loadTienDoTT() {
     var donVi = val_('tt2-filter');
     if (!donVi) return;
+    var box = document.getElementById('tt-tt-table');
+    tttEditingId = null;
+    if (box.innerHTML.indexOf('<table') !== -1) box.classList.add('updating');
+    else box.innerHTML = SKELETON_;
     google.script.run.withSuccessHandler(function (d) {
+      if (val_('tt2-filter') !== donVi) return;
+      box.classList.remove('updating');
+      tttData = d;
       tttCurrentList = d.chiTiet || [];
-      var html = '<h3>' + esc(d.donVi) + '</h3>';
-      html += '<table><tr><th>Chỉ số</th><th>Giá trị</th></tr>';
-      html += row_('Tổng số năm có dữ liệu', d.tongSoNam);
-      html += row_('Số năm đạt Tập thể LĐ tiên tiến', d.soNamLDTT);
-      html += row_('Số năm đạt Tập thể LĐ xuất sắc', d.soNamLDXS);
-      html += row_('Số năm đạt Cờ thi đua Bộ Y tế', d.soNamCoBYT);
-      html += row_('Số năm đạt Cờ thi đua Chính phủ', d.soNamCoCP);
-      html += '</table>';
-      html += '<p style="font-size:12px;color:#888">' + esc(d.ghiChu) + '</p>';
-      html += '<table><tr><th>Năm</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức đạt</th><th>Tỷ lệ LĐTT</th>' +
-        '<th>Số CSTĐ CS</th><th>Đủ ĐK định lượng</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Nơi ban hành</th><th>Minh chứng</th>' +
-        (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
-      d.chiTiet.forEach(function (c) {
-        var tyLe = c.tyLeLDTT !== null ? Math.round(c.tyLeLDTT * 100) + '%' : '—';
-        html += '<tr><td>' + formatNamHoc(c.nam) + '</td><td>' + formatMucHoanThanh(c.mucHoanThanh) + '</td><td>' + formatDanhHieu(c.danhHieuDat) + '</td><td>' + tyLe +
-          '</td><td>' + esc(c.soCSTD) + '</td><td>' + statusBadge(c.dieuKien) + '</td><td>' + esc(c.soQD) +
-          '</td><td>' + formatDateVN(c.ngayQD) + '</td><td>' + esc(c.noiBanHanh) + '</td><td>' + formatLinkMinhChung(c.linkMinhChung) + '</td>';
-        if (canEdit) {
-          html += '<td><button class="btn" onclick="suaThanhTichTT(\'' + c.id + '\')">Sửa</button> ' +
-            '<button class="btn" style="background:#C0392B" onclick="xoaThanhTichTT(\'' + c.id + '\',\'' + esc(c.nam) + '\')">Xóa</button></td>';
-        }
-        html += '</tr>';
-      });
-      html += '</table>';
-      document.getElementById('tt-tt-table').innerHTML = html;
-    }).withFailureHandler(showError).apiGetTienDoTapThe(donVi);
+      renderBangTT();
+    }).withFailureHandler(function (err) { box.classList.remove('updating'); box.innerHTML = ''; showError(err); }).apiGetTienDoTapThe(donVi);
   }
+
+  function renderBangTT() {
+    var d = tttData;
+    if (!d) return;
+    var html = '<h3>' + esc(d.donVi) + '</h3>';
+    html += '<table><tr><th>Chỉ số</th><th>Giá trị</th></tr>';
+    html += row_('Tổng số năm có dữ liệu', d.tongSoNam);
+    html += row_('Số năm đạt Tập thể LĐ tiên tiến', d.soNamLDTT);
+    html += row_('Số năm đạt Tập thể LĐ xuất sắc', d.soNamLDXS);
+    html += row_('Số năm đạt Cờ thi đua Bộ Y tế', d.soNamCoBYT);
+    html += row_('Số năm đạt Cờ thi đua Chính phủ', d.soNamCoCP);
+    html += '</table>';
+    html += '<p style="font-size:12px;color:#888">' + esc(d.ghiChu) + '</p>';
+    html += '<table><tr><th>Năm</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức đạt</th><th>Tỷ lệ LĐTT</th>' +
+      '<th>Số CSTĐ CS</th><th>Đủ ĐK định lượng</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Nơi ban hành</th><th>Minh chứng</th>' +
+      (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
+    tttCurrentList.forEach(function (c) {
+      var dangSua = canEdit && tttEditingId === c.id;
+      var tyLe = (c.tyLeLDTT !== null && c.tyLeLDTT !== undefined) ? Math.round(c.tyLeLDTT * 100) + '%' : '—';
+      html += '<tr' + (dangSua ? ' class="row-editing"' : '') + '><td>' + formatNamHoc(c.nam) + '</td><td>' + formatMucHoanThanh(c.mucHoanThanh) + '</td><td>' + formatDanhHieu(c.danhHieuDat) + '</td><td>' + tyLe +
+        '</td><td>' + esc(c.soCSTD) + '</td><td>' + statusBadge(c.dieuKien) + '</td><td>' + esc(c.soQD) +
+        '</td><td>' + formatDateVN(c.ngayQD) + '</td><td>' + esc(c.noiBanHanh) + '</td><td>' + formatLinkMinhChung(c.linkMinhChung) + '</td>';
+      if (canEdit) {
+        html += '<td class="actions"><button class="btn btn-sm btn-local" onclick="suaThanhTichTT(\'' + esc(c.id) + '\')">✏️ Sửa</button> ' +
+          '<button class="btn btn-sm btn-danger" onclick="xoaThanhTichTT(\'' + esc(c.id) + '\',\'' + esc(c.nam) + '\')">Xóa</button></td>';
+      }
+      html += '</tr>';
+      if (dangSua) html += panelSuaTT_(c);
+    });
+    html += '</table>';
+    document.getElementById('tt-tt-table').innerHTML = html;
+    if (tttEditingId) { setValuesTT_(); var f = document.getElementById('ie2-nam'); if (f) f.focus(); }
+  }
+
+  function panelSuaTT_(c) {
+    var pt = ' onkeydown="if(event.key===\'Enter\'){luuSuaThanhTichTT()}else if(event.key===\'Escape\'){huySuaThanhTichTT()}"';
+    return '<tr class="edit-row"><td colspan="11"><div class="edit-panel">' +
+      '<div class="edit-panel-title">✏️ Đang sửa dòng năm học ' + formatNamHoc(c.nam) + '</div><div class="edit-grid">' +
+      '<label>Năm học<input id="ie2-nam" placeholder="2024-2025"' + pt + '></label>' +
+      '<label>Mức hoàn thành<select id="ie2-muc">' + COMPLETION_LEVELS.map(function (l) { return '<option>' + esc(l) + '</option>'; }).join('') + '</select></label>' +
+      '<label>Không kỷ luật?<select id="ie2-kyluat"><option>Có</option><option>Không</option></select></label>' +
+      '<label class="wide">Danh hiệu/hình thức đạt<select id="ie2-danhhieu">' + buildDanhHieuOptGroups(DANHHIEU_TT_GROUPS) + '</select></label>' +
+      '<label>Số Quyết định<input id="ie2-soqd"' + pt + '></label>' +
+      '<label>Ngày quyết định<input type="date" id="ie2-ngayqd"></label>' +
+      '<label>Nơi ban hành<select id="ie2-noibanhanh">' + buildNoiBanHanhOpts() + '</select></label>' +
+      '<label class="wide">Link minh chứng<input id="ie2-link"' + pt + '></label>' +
+      '</div><div class="edit-actions">' +
+      '<button class="btn btn-local" onclick="luuSuaThanhTichTT()">💾 Lưu thay đổi</button>' +
+      '<button class="btn btn-ghost btn-local" onclick="huySuaThanhTichTT()">Hủy</button>' +
+      '<span class="edit-hint">Enter = Lưu · Esc = Hủy</span></div></div></td></tr>';
+  }
+  function setValuesTT_() {
+    var c = tttCurrentList.filter(function (x) { return x.id === tttEditingId; })[0];
+    if (!c) return;
+    function set(id, v) { var el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; }
+    set('ie2-nam', formatNamHoc(c.nam)); set('ie2-muc', c.mucHoanThanh); set('ie2-kyluat', c.khongKyLuat || 'Có');
+    set('ie2-danhhieu', c.danhHieuDat); set('ie2-soqd', c.soQD);
+    set('ie2-ngayqd', c.ngayQD ? String(c.ngayQD).substring(0, 10) : '');
+    set('ie2-noibanhanh', c.noiBanHanh); set('ie2-link', c.linkMinhChung);
+  }
+
   function submitThanhTichTT(e) {
     e.preventDefault();
     var data = {
@@ -1137,42 +1321,42 @@
       khongKyLuat: val_('tt2-kyluat'), danhHieuDat: val_('tt2-danhhieu'), soQD: val_('tt2-soqd'),
       ngayQD: val_('tt2-ngayqd'), noiBanHanh: val_('tt2-noibanhanh'), linkMinhChung: val_('tt2-linkminhchung')
     };
-    if (tttEditingId) {
-      google.script.run.withSuccessHandler(function () { huyEditThanhTichTT(); loadTienDoTT(); })
-        .withFailureHandler(showError).apiUpdateThanhTichTapThe(tttEditingId, data);
-    } else {
-      google.script.run.withSuccessHandler(function () { document.getElementById('tttt-form').reset(); loadTienDoTT(); })
-        .withFailureHandler(showError).apiAddThanhTichTapThe(data);
-    }
+    google.script.run.withSuccessHandler(function () {
+      document.getElementById('tttt-form').reset();
+      toast('Đã thêm thành tích tập thể.');
+      var sel = document.getElementById('tt2-filter');
+      if (sel) sel.value = data.donVi; // chuyển sang xem đúng đơn vị vừa thêm để thấy kết quả ngay
+      loadTienDoTT(); // phải tải lại vì tỷ lệ LĐTT/điều kiện do máy chủ tính
+    }).withFailureHandler(showError).apiAddThanhTichTapThe(data);
     return false;
   }
-  function suaThanhTichTT(id) {
+  function suaThanhTichTT(id) { tttEditingId = id; renderBangTT(); }
+  function huySuaThanhTichTT() { tttEditingId = null; renderBangTT(); }
+
+  function luuSuaThanhTichTT() {
+    var id = tttEditingId;
     var c = tttCurrentList.filter(function (x) { return x.id === id; })[0];
     if (!c) return;
-    tttEditingId = id;
-    document.getElementById('tt2-nam').value = c.nam;
-    document.getElementById('tt2-muc').value = c.mucHoanThanh;
-    document.getElementById('tt2-danhhieu').value = c.danhHieuDat;
-    document.getElementById('tt2-soqd').value = c.soQD || '';
-    document.getElementById('tt2-ngayqd').value = c.ngayQD ? String(c.ngayQD).substring(0, 10) : '';
-    document.getElementById('tt2-noibanhanh').value = c.noiBanHanh || '';
-    document.getElementById('tt2-linkminhchung').value = c.linkMinhChung || '';
-    document.getElementById('tttt-submit-btn').textContent = '💾 Lưu thay đổi';
-    document.getElementById('tttt-cancel-btn').style.display = 'inline-block';
-    document.getElementById('tttt-form').scrollIntoView({ behavior: 'smooth' });
-  }
-  function huyEditThanhTichTT() {
-    tttEditingId = null;
-    var form = document.getElementById('tttt-form');
-    if (form) form.reset();
-    var btn = document.getElementById('tttt-submit-btn');
-    if (btn) btn.textContent = '+ Thêm';
-    var cancelBtn = document.getElementById('tttt-cancel-btn');
-    if (cancelBtn) cancelBtn.style.display = 'none';
+    var data = {
+      donVi: tttData ? tttData.donVi : '', nam: val_('ie2-nam'), mucHoanThanh: val_('ie2-muc'), khongKyLuat: val_('ie2-kyluat'),
+      danhHieuDat: val_('ie2-danhhieu'), soQD: val_('ie2-soqd'), ngayQD: val_('ie2-ngayqd'),
+      noiBanHanh: val_('ie2-noibanhanh'), linkMinhChung: val_('ie2-link')
+    };
+    var nam = extractYear(data.nam);
+    if (!nam) { toast('Năm học không hợp lệ. Nhập dạng "2024" hoặc "2024-2025".', 'error'); return; }
+    // Hiện ngay các trường nhập tay; các cột tính toán (tỷ lệ, điều kiện) được làm mới ngay khi máy chủ xong.
+    c.nam = nam; c.mucHoanThanh = data.mucHoanThanh; c.khongKyLuat = data.khongKyLuat; c.danhHieuDat = data.danhHieuDat;
+    c.soQD = data.soQD; c.ngayQD = data.ngayQD; c.noiBanHanh = data.noiBanHanh; c.linkMinhChung = data.linkMinhChung;
+    tttEditingId = null; renderBangTT();
+    document.getElementById('tt-tt-table').classList.add('updating');
+    google.script.run.withSuccessHandler(function () { toast('Đã lưu thay đổi.'); loadTienDoTT(); })
+      .withFailureHandler(function (err) { showError(err); loadTienDoTT(); }).apiUpdateThanhTichTapThe(id, data);
   }
   function xoaThanhTichTT(id, nam) {
-    if (!confirm('Xóa dòng thành tích tập thể năm ' + nam + '? Thao tác này không thể hoàn tác.')) return;
-    google.script.run.withSuccessHandler(function () { loadTienDoTT(); }).withFailureHandler(showError).apiDeleteThanhTichTapThe(id);
+    if (!confirm('Xóa dòng thành tích tập thể năm ' + formatNamHoc(nam) + '? Thao tác này không thể hoàn tác.')) return;
+    document.getElementById('tt-tt-table').classList.add('updating');
+    google.script.run.withSuccessHandler(function () { toast('Đã xóa dòng thành tích.'); loadTienDoTT(); })
+      .withFailureHandler(function (err) { showError(err); loadTienDoTT(); }).apiDeleteThanhTichTapThe(id);
   }
 
   // ====== TRANG: TỔNG HỢP TOÀN TRƯỜNG ======
@@ -1377,13 +1561,50 @@
     // không đợi hết thời gian an toàn 12 giây — để người dùng bấm lại được luôn.
     document.querySelectorAll('button.btn.btn-loading').forEach(function (b) { ketThucLoading(b); });
     var box = document.getElementById('app-content');
-    var msg = '<div class="msg error">Lỗi: ' + esc(err.message || err) + '</div>';
-    box.insertAdjacentHTML('afterbegin', msg);
+    var text = (err && err.message) || err || 'Lỗi không xác định';
+    toast(text, 'error');
+    // Nếu trang đang kẹt ở màn hình "Đang tải" thì thay bằng thông báo lỗi để không treo mãi.
+    if (box && box.querySelector('.skeleton-card')) {
+      box.innerHTML = '<div class="card"><div class="msg error">Không tải được dữ liệu: ' + esc(text) + '</div>' +
+        '<button class="btn btn-local" onclick="location.reload()">Tải lại trang</button></div>';
+    }
   }
-  function ggsGet(fnName, arg) {
-    return new Promise(function (resolve, reject) {
+  function ggsGet(fnName, arg, force) {
+    var cacheable = CACHEABLE_[fnName] && (arg === null || arg === undefined || arg === '');
+    if (cacheable && !force) {
+      var c = DATA_CACHE[fnName];
+      if (c) {
+        if (c.promise) return c.promise; // đang tải sẵn (VD: tải trước) -> dùng chung, không gọi thêm
+        if (Date.now() - c.t < CACHE_TTL_MS) return Promise.resolve(c.data);
+      }
+    }
+    var p = new Promise(function (resolve, reject) {
       google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fnName](arg);
     });
+    if (!cacheable) return p;
+    var ent = { t: Date.now(), data: null, promise: null };
+    DATA_CACHE[fnName] = ent;
+    ent.promise = p.then(function (d) { ent.data = d; ent.t = Date.now(); ent.promise = null; return d; },
+      function (e) { if (DATA_CACHE[fnName] === ent) delete DATA_CACHE[fnName]; throw e; });
+    return ent.promise;
+  }
+  // Tải trước 2 danh mục dùng nhiều nhất ngay khi quản trị mở khóa -> các trang sau mở gần như tức thì.
+  function prefetchDanhMuc_() {
+    ggsGet('apiGetDonViList', null).catch(function () {});
+    ggsGet('apiGetCaNhanList', null).catch(function () {});
+  }
+
+  // ====== THÔNG BÁO (toast) ======
+  function toast(msg, type, ms) {
+    var host = document.getElementById('toast-host');
+    if (!host) return;
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || 'success');
+    el.innerHTML = '<span>' + ((type === 'error') ? '⚠️ ' : (type === 'info') ? 'ℹ️ ' : '✅ ') + esc(msg) + '</span>' +
+      '<button class="toast-x btn-local" aria-label="Đóng">✕</button>';
+    el.querySelector('.toast-x').onclick = function () { el.remove(); };
+    host.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, ms || (type === 'error' ? 9000 : 3200));
   }
 
   // ====== CẢNH BÁO CÒN SÓT DỮ LIỆU MẪU ======
