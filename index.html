@@ -216,7 +216,7 @@
 <div class="app-shell">
   <aside class="sidebar">
     <div class="sidebar-header">
-      ⭐ Hệ thống TĐKT<br><span style="font-weight:normal;font-size:12px;opacity:0.85">Trường Dược - ĐHYD TP.HCM</span>
+      ⭐ Hệ thống TĐKT<br><span style="font-weight:normal;font-size:12px;opacity:0.85">ĐHYD TP.HCM</span>
     </div>
     <nav id="navbar" class="sidebar-nav"></nav>
     <div class="sidebar-footer" id="sidebar-footer"></div>
@@ -1289,7 +1289,10 @@
     html += '<table><tr><th>Năm</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức đạt</th><th>Tỷ lệ LĐTT</th>' +
       '<th>Số CSTĐ CS</th><th>Đủ ĐK định lượng</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Nơi ban hành</th><th>Minh chứng</th>' +
       (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
-    tttCurrentList.forEach(function (c) {
+    // Năm học mới nhất lên đầu, lùi dần về các năm trước (cùng năm giữ nguyên thứ tự nhập)
+    tttCurrentList.map(function (c, i) { return { c: c, i: i }; })
+      .sort(function (a, b) { return (extractYear(b.c.nam) - extractYear(a.c.nam)) || (a.i - b.i); })
+      .map(function (x) { return x.c; }).forEach(function (c) {
       var dangSua = canEdit && sameId_(tttEditingId, c.id);
       var tyLe = (c.tyLeLDTT !== null && c.tyLeLDTT !== undefined) ? Math.round(c.tyLeLDTT * 100) + '%' : '—';
       html += '<tr' + (dangSua ? ' class="row-editing"' : '') + '><td>' + formatNamHoc(c.nam) + '</td><td>' + formatMucHoanThanh(c.mucHoanThanh) + '</td><td>' + formatDanhHieu(c.danhHieuDat) + '</td><td>' + tyLe +
