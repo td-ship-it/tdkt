@@ -607,11 +607,11 @@
         html += '<p style="color:#888;font-size:13px">Chưa có dữ liệu thành tích năm nào.</p>';
       } else {
         var ds = d.chiTiet.slice().sort(function (a, b) { return Number(b.nam) - Number(a.nam); });
-        html += '<table><tr><th>Năm học</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức</th><th>Tỷ lệ LĐTT</th><th>Minh chứng</th></tr>';
+        html += '<table><tr><th>Năm học</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức</th><th>Tỷ lệ LĐTT</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Nơi ban hành</th><th>Minh chứng</th></tr>';
         ds.forEach(function (c) {
           var tyLe = c.tyLeLDTT !== null ? Math.round(c.tyLeLDTT * 100) + '%' : '—';
           html += '<tr><td>' + formatNamHoc(c.nam) + '</td><td>' + formatMucHoanThanh(c.mucHoanThanh) + '</td><td>' + formatDanhHieu(c.danhHieuDat) +
-            '</td><td>' + tyLe + '</td><td>' + formatLinkMinhChung(c.linkMinhChung) + '</td></tr>';
+            '</td><td>' + tyLe + '</td><td>' + esc(c.soQD) + '</td><td>' + formatDateVN(c.ngayQD) + '</td><td>' + esc(c.noiBanHanh) + '</td><td>' + formatLinkMinhChung(c.linkMinhChung) + '</td></tr>';
         });
         html += '</table>';
       }
@@ -1499,12 +1499,12 @@
         html += '<p style="color:#888;font-size:13px">Chưa có dữ liệu thành tích năm nào.</p>';
       } else {
         lichSu.sort(function (a, b) { return extractYear(b.Nam) - extractYear(a.Nam); });
-        html += '<table><tr><th>Năm</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Minh chứng</th></tr>';
+        html += '<table><tr><th>Năm</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Nơi ban hành</th><th>Minh chứng</th></tr>';
         lichSu.forEach(function (t) {
           html += '<tr><td>' + formatNamHoc(t.Nam) + '</td><td>' + formatMucHoanThanh(t.MucHoanThanh) + '</td><td>' + formatDanhHieu(t.DanhHieuDat) +
-            '</td><td>' + esc(t.SoQD) + '</td><td>' + formatDateVN(t.NgayQD) + '</td><td>' + formatLinkMinhChung(t.LinkMinhChung) + '</td></tr>';
+            '</td><td>' + esc(t.SoQD) + '</td><td>' + formatDateVN(t.NgayQD) + '</td><td>' + esc(t.NoiBanHanh) + '</td><td>' + formatLinkMinhChung(t.LinkMinhChung) + '</td></tr>';
           if (t.TenSangKien) {
-            html += '<tr><td colspan="6" style="font-size:11px;color:#888;padding-top:0">↳ Sáng kiến/Đề tài: ' +
+            html += '<tr><td colspan="7" style="font-size:11px;color:#888;padding-top:0">↳ Sáng kiến/Đề tài: ' +
               esc(t.TenSangKien) + (t.PhamVi ? ' (' + esc(t.PhamVi) + ')' : '') + '</td></tr>';
           }
         });
