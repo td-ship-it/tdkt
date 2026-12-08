@@ -216,7 +216,7 @@
 <div class="app-shell">
   <aside class="sidebar">
     <div class="sidebar-header">
-      ⭐ Tra cứu Thi đua khen thưởng<br><span style="font-weight:normal;font-size:12px;opacity:0.85">Trường Dược - ĐHYD TP.HCM</span>
+      ⭐ Hệ thống TĐKT<br><span style="font-weight:normal;font-size:12px;opacity:0.85">ĐHYD TP.HCM</span>
     </div>
     <nav id="navbar" class="sidebar-nav"></nav>
     <div class="sidebar-footer" id="sidebar-footer"></div>
@@ -224,7 +224,7 @@
   <div class="main-area">
     <div class="mobile-topbar">
       <button id="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
-      <span>⭐ Tra cứu Thi đua khen thưởng</span>
+      <span>⭐ Hệ thống TĐKT</span>
     </div>
     <div id="sample-data-banner"></div>
     <main id="app-content">
@@ -649,7 +649,8 @@
       html += '<tr><td>Chiến sĩ thi đua cơ sở (đã từng đạt)</td><td>' + statusBadge(d.cstdCoSo) + '</td></tr>';
       html += '<tr><td>Chiến sĩ thi đua cơ sở — đủ ĐK năm gần nhất?</td><td>' + statusBadge(d.cstdCoSo_dieuKienNamGanNhat) + '</td></tr>';
       html += '<tr><td>Chiến sĩ thi đua cấp Bộ Y tế</td><td>' + statusBadge(d.cstdBo) + '</td></tr>';
-      html += '<tr><td>Bằng khen Thủ tướng CP (hướng b)</td><td>' + statusBadge(d.bangKhenTT) + '</td></tr>';
+      html += '<tr><td>Bằng khen Thủ tướng CP — đường (b) đã có BK Bộ + 5 năm liên tục + 3 lần CSTĐ cơ sở</td><td>' + statusBadge(d.bangKhenTT) +
+        '<div class="note-small">' + esc(d.bangKhenTT_chiTiet) + '</div></td></tr>';
       html += '<tr><td>Bằng khen Bộ trưởng Bộ Y tế — đường (a) 02 lần CSTĐ cơ sở / 02 năm HT xuất sắc NV liên tục</td><td>' + statusBadge(d.bangKhenBoYTe) +
         '<div class="note-small">' + esc(d.bangKhenBoYTe_chiTiet) + '</div></td></tr>';
       html += '<tr><td>Bằng khen Bộ trưởng Bộ Y tế — đường (b) Thông tư 36 (5 năm liên tục, năm tròn)</td><td>' + statusBadge(d.duongB_BangKhenBoYTe) + '</td></tr>';
@@ -1277,9 +1278,12 @@
     html += row_('Số năm đạt Cờ thi đua Bộ Y tế', d.soNamCoBYT);
     html += row_('Số năm đạt Cờ thi đua Chính phủ', d.soNamCoCP);
     html += row_('Số lần đã được tặng Bằng khen Bộ Y tế', d.soLanBangKhenBoYTe || 0);
+    html += row_('Số lần đã được tặng Bằng khen Thủ tướng Chính phủ', d.soLanBangKhenTTCP || 0);
     html += '<tr><td>Bằng khen Bộ trưởng Bộ Y tế — đường (a) 02 năm liên tục HT xuất sắc NV</td><td>' + statusBadge(d.bangKhenBoYTe || 'Chưa đủ') +
       '<div class="note-small">' + esc(d.bangKhenBoYTe_chiTiet) + '</div></td></tr>';
     html += '<tr><td>Bằng khen Bộ trưởng Bộ Y tế — đường (c) Thông tư 36 (5 năm liên tục, năm tròn)</td><td>' + statusBadge(d.duongC_BangKhenBoYTe || 'Chưa đủ') + '</td></tr>';
+    html += '<tr><td>Bằng khen Thủ tướng Chính phủ — điểm e (đã có BK Bộ + 5 năm XS liên tục + 1 Cờ Bộ hoặc 2 BK Bộ)</td><td>' + statusBadge(d.bangKhenTT || 'Chưa đủ') +
+      '<div class="note-small">' + esc(d.bangKhenTT_chiTiet) + '</div></td></tr>';
     html += '</table>';
     html += '<p style="font-size:12px;color:#888">' + esc(d.ghiChu) + '</p>';
     html += '<table><tr><th>Năm</th><th>Mức HTNV</th><th>Danh hiệu/Hình thức đạt</th><th>Tỷ lệ LĐTT</th>' +
@@ -1471,7 +1475,8 @@
           '<tr><td>Chiến sĩ thi đua cơ sở (đã từng đạt)</td><td>' + statusBadge(tienDo.cstdCoSo) + '</td></tr>' +
           '<tr><td>Chiến sĩ thi đua cơ sở — đủ ĐK năm gần nhất?</td><td>' + statusBadge(tienDo.cstdCoSo_dieuKienNamGanNhat) + '</td></tr>' +
           '<tr><td>Chiến sĩ thi đua cấp Bộ</td><td>' + statusBadge(tienDo.cstdBo) + '</td></tr>' +
-          '<tr><td>Bằng khen Thủ tướng CP</td><td>' + statusBadge(tienDo.bangKhenTT) + '</td></tr>' +
+          '<tr><td>Bằng khen Thủ tướng CP — đường (b)</td><td>' + statusBadge(tienDo.bangKhenTT) +
+          '<div class="note-small">' + esc(tienDo.bangKhenTT_chiTiet) + '</div></td></tr>' +
           '<tr><td>Bằng khen Bộ trưởng Bộ Y tế — đường (a)</td><td>' + statusBadge(tienDo.bangKhenBoYTe) +
           '<div class="note-small">' + esc(tienDo.bangKhenBoYTe_chiTiet) + '</div></td></tr>' +
           '<tr><td>Bằng khen Bộ trưởng Bộ Y tế — đường (b) TT36</td><td>' + statusBadge(tienDo.duongB_BangKhenBoYTe) + '</td></tr></table>';
@@ -1517,14 +1522,14 @@
   function renderTongHopTapTheTable() {
     var d = tongHopData;
     var html = '<h2>Tập thể (' + d.tienDoTapThe.length + ' đơn vị)</h2>' +
-      '<table><tr><th>Đơn vị</th><th>Số năm LĐTT</th><th>Số năm LĐXS</th><th>Cờ BYT</th><th>Cờ CP</th><th>Số lần BK Bộ Y tế</th><th>Đủ ĐK BK Bộ Y tế</th></tr>';
+      '<table><tr><th>Đơn vị</th><th>Số năm LĐTT</th><th>Số năm LĐXS</th><th>Cờ BYT</th><th>Cờ CP</th><th>Số lần BK Bộ Y tế</th><th>Đủ ĐK BK Bộ Y tế</th><th>Đủ ĐK BK Thủ tướng</th></tr>';
     d.tienDoTapThe.forEach(function (t) {
       var isSelected = tongHopDonViDangChon === t.donVi;
       html += '<tr class="clickable-row' + (isSelected ? ' row-selected' : '') +
         '" onclick="chonDonViTongHop(\'' + esc(t.donVi).replace(/'/g, "\\'") + '\')">' +
         '<td>' + esc(t.donVi) + (isSelected ? ' 👈' : '') + '</td><td>' + esc(t.soNamLDTT) + '</td><td>' + esc(t.soNamLDXS) +
         '</td><td>' + esc(t.soNamCoBYT) + '</td><td>' + esc(t.soNamCoCP) + '</td><td>' + esc(t.soLanBangKhenBoYTe || 0) +
-        '</td><td>' + statusBadge(t.bangKhenBoYTe || 'Chưa đủ') + '</td></tr>';
+        '</td><td>' + statusBadge(t.bangKhenBoYTe || 'Chưa đủ') + '</td><td>' + statusBadge(t.bangKhenTT || 'Chưa đủ') + '</td></tr>';
     });
     html += '</table>';
     document.getElementById('tonghop-tapthe-card').innerHTML = html;
